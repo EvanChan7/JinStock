@@ -1,11 +1,12 @@
 /* 应用外壳缓存：静态资源缓存优先，行情接口永远走网络（不拦截跨域请求） */
-const CACHE = 'jj-shell-v6';
+const CACHE = 'jj-shell-v20';
 const SHELL = [
   './',
   './index.html',
   './assets/css/app.css',
   './assets/js/api.js',
   './assets/js/ta.js',
+  './assets/js/dark.js',
   './assets/js/export.js',
   './assets/js/kline.js',
   './assets/js/engine.js',

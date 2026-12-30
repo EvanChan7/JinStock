@@ -21,28 +21,18 @@
 <body>
 <div class="app" id="app">
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true">金</div>
-        <div class="brand-text">
-          <div class="brand-name">金姐打板</div>
-          <div class="brand-sub"><i class="dot" id="sessDot"></i><span id="sessText">加载中</span><span aria-hidden="true">·</span><span id="updText">等待行情</span></div>
-        </div>
-      </div>
-      <button class="icon-btn" id="btnRefresh" type="button" aria-label="刷新行情" title="刷新行情">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 17v-4h4"/><path d="M4 12a8 8 0 0 1 14.3-4.9"/><path d="M20 7v4h-4"/></svg>
-      </button>
+  <header class="topbar" id="topbar">
+    <div class="mode-bar" id="modeBar">
+      <div class="mode-scroll" id="modeScroll" role="tablist" aria-label="策略模式"></div>
     </div>
+    <button class="icon-btn glass" id="btnRefresh" type="button" aria-label="刷新行情" title="刷新行情">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 17v-4h4"/><path d="M4 12a8 8 0 0 1 14.3-4.9"/><path d="M20 7v4h-4"/></svg>
+    </button>
   </header>
 
   <main>
     <!-- ================= 选股 ================= -->
     <section class="view active" id="view-pick" aria-label="选股">
-      <div class="mode-bar">
-        <div class="mode-scroll" id="modeScroll" role="tablist" aria-label="策略模式"></div>
-      </div>
-
       <div class="card ctx-card" id="ctxCard" data-level="shock">
         <div class="ctx-top">
           <button class="ctx-temp-btn" id="ctxTempBtn" type="button" aria-label="查看市场情绪">
@@ -161,14 +151,15 @@
   </main>
 
   <nav class="tabbar" role="tablist" aria-label="主导航">
+    <span class="tab-glider" id="tabGlider" aria-hidden="true"></span>
     <button class="tab active" data-tab="pick" role="tab" aria-selected="true" type="button">
-      <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5.5 13.5H11L10 21l7.5-10.5H12L13 3Z"/></svg></span>选股
+      <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5.5 13.5H11L10 21l7.5-10.5H12L13 3Z"/></svg></span><span class="tab-txt">选股</span>
     </button>
     <button class="tab" data-tab="market" role="tab" aria-selected="false" type="button">
-      <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2.5-7 4 14 2.5-7H21"/></svg></span>市场
+      <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2.5-7 4 14 2.5-7H21"/></svg></span><span class="tab-txt">市场</span>
     </button>
     <button class="tab" data-tab="rec" role="tab" aria-selected="false" type="button">
-      <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg></span>记录
+      <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg></span><span class="tab-txt">记录</span>
     </button>
   </nav>
 </div>
@@ -196,28 +187,25 @@
       </div>
       <p class="kl-note" id="klNote">正在读取日K…</p>
       <div class="kl-chart">
-        <div class="kl-legend">
-          <span><i style="background:#f5b544"></i>MA5</span>
-          <span><i style="background:#4d9dff"></i>MA10</span>
-          <span><i style="background:#c77dff"></i>MA20</span>
-          <span><i style="background:#64d2ff"></i>MA60</span>
-          <span><i style="background:#ff453a"></i>阳</span>
-          <span><i style="background:#30d158"></i>阴</span>
-          <em>滑动看某天</em>
-        </div>
+        <div class="kl-legend" id="klLegend"></div>
         <div class="kl-meta" id="klMeta"></div>
         <div class="kl-cv-wrap">
           <canvas class="kl-cv" id="klK"></canvas>
-          <canvas class="kl-cv" id="klV"></canvas>
+          <div class="kl-sub kl-sub-vol">
+            <div class="kl-sub-h"><span class="kl-sub-t">成交量</span><span class="kl-sub-v" id="klVolV"></span></div>
+            <canvas class="kl-cv" id="klVol"></canvas>
+          </div>
+          <div class="kl-sub kl-sub-main">
+            <div class="kl-sub-h"><span class="kl-sub-t">主力状态</span><span class="kl-sub-v" id="klMainV"></span></div>
+            <canvas class="kl-cv" id="klMain"></canvas>
+          </div>
+          <div class="kl-sub kl-sub-boll">
+            <div class="kl-sub-h"><span class="kl-sub-t">BOLL(20)</span><span class="kl-sub-v" id="klBollV"></span></div>
+            <canvas class="kl-cv" id="klBoll"></canvas>
+          </div>
         </div>
       </div>
       <div class="kl-grid" id="klGrid"></div>
-      <div id="klFund"></div>
-    </div>
-    <div class="kl-foot">
-      <button class="kl-btn" id="klCopy" type="button">复制代码</button>
-      <button class="kl-btn" id="klEm" type="button">东方财富</button>
-      <button class="kl-btn" id="klThs" type="button">同花顺</button>
     </div>
   </div>
 </div>
@@ -242,6 +230,7 @@
 
 <script src="assets/js/api.js" defer></script>
 <script src="assets/js/ta.js" defer></script>
+<script src="assets/js/dark.js" defer></script>
 <script src="assets/js/export.js" defer></script>
 <script src="assets/js/kline.js" defer></script>
 <script src="assets/js/engine.js" defer></script>

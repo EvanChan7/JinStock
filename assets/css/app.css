@@ -26,7 +26,7 @@
   --num:"MiSans Num",-apple-system,"SF Pro Display","DIN Alternate","Helvetica Neue",Arial,sans-serif;
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   --topbar-h:52px;
-  --tabbar-h:58px;
+  --tabbar-h:62px;
   --ease:cubic-bezier(.2,.7,.3,1);
 }
 [data-level="freeze"]{--tier:#64d2ff;--tier-dim:rgba(100,210,255,.16)}
@@ -61,27 +61,27 @@ svg{display:block;flex:none}
   .app{box-shadow:0 0 0 1px rgba(255,255,255,.07)}
 }
 
-/* ---------- 顶栏 ---------- */
+/* ---------- 顶栏（透明悬浮：左侧模式条 + 右侧磨砂刷新按钮，列表内容从下方穿过） ---------- */
 .topbar{
-  position:sticky;top:0;z-index:40;padding-top:env(safe-area-inset-top);
-  background:rgba(0,0,0,.78);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:40;
+  width:100%;max-width:480px;height:calc(var(--topbar-h) + env(safe-area-inset-top));
+  padding:calc(env(safe-area-inset-top) + 7px) 16px 7px;
+  display:flex;align-items:center;justify-content:flex-end;gap:8px;
+  background:none;pointer-events:none;
 }
-.topbar-inner{height:var(--topbar-h);display:flex;align-items:center;gap:10px;padding:0 16px}
-.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
-.brand-logo{width:32px;height:32px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:17px;display:grid;place-items:center;flex:none}
-.brand-text{min-width:0}
-.brand-name{font-size:17px;font-weight:700;letter-spacing:.3px;line-height:1.15}
-.brand-sub{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-3);line-height:1.3;margin-top:2px;white-space:nowrap}
-.dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
-.dot.live{background:var(--up);box-shadow:0 0 0 3px rgba(255,69,58,.2);animation:pulse 1.8s ease-in-out infinite}
-.dot.auction{background:var(--accent)}
+.topbar > *{pointer-events:auto}
 .icon-btn{width:38px;height:38px;border-radius:50%;background:var(--card);color:var(--text-2);display:grid;place-items:center;flex:none;transition:transform .15s var(--ease),background .15s}
 .icon-btn:active{transform:scale(.92);background:var(--card-2)}
+.icon-btn.glass{background:rgba(68,68,74,.52);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);color:#fff}
+.icon-btn.glass:active{transform:scale(.92);background:rgba(86,86,94,.62)}
+@media(hover:hover){.icon-btn.glass:hover{background:rgba(86,86,94,.62)}}
 .icon-btn.spin svg{animation:spin .8s linear infinite}
 
 /* ---------- 视图 ---------- */
-.view{display:none;flex-direction:column;gap:12px;padding:12px 16px calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom))}
+.view{display:none;flex-direction:column;gap:12px;padding:calc(var(--topbar-h) + env(safe-area-inset-top) + 12px) 16px calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom))}
 .view.active{display:flex;animation:fadeIn .22s ease-out}
+/* 市场 / 记录：无顶栏元素，卡片直接顶到最上方 */
+#view-market,#view-rec{padding-top:calc(env(safe-area-inset-top) + 12px)}
 
 /* ---------- 卡片与通用件 ---------- */
 .card{background:var(--card);border-radius:var(--r-lg);padding:16px}
@@ -108,10 +108,15 @@ svg{display:block;flex:none}
 .tag.down{background:var(--down-dim);color:var(--down)}
 .tag.warn{background:var(--warn-dim);color:var(--warn)}
 
-/* ---------- 选股 · 模式条 ---------- */
-.mode-bar{position:sticky;top:calc(var(--topbar-h) + env(safe-area-inset-top));z-index:30;margin:-12px -16px 0;padding:8px 0 10px;background:rgba(0,0,0,.84);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-.mode-scroll{display:flex;gap:8px;overflow-x:auto;padding:0 16px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
-.mode-chip{flex:none;height:36px;padding:0 16px;border-radius:var(--r-pill);background:var(--card);color:var(--text-2);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;scroll-snap-align:center;transition:background .18s,color .18s,transform .12s var(--ease)}
+/* ---------- 选股 · 模式条（置于顶栏：透明无底，横向滑动容器铺到屏幕左缘，两端渐隐） ---------- */
+/* 两端渐隐不走容器级 mask（祖先 mask 会创建 backdrop root 让胶囊的 backdrop-filter 失效），也不叠黑色遮罩（会在胶囊上留下黑块硬边）；
+   由 JS syncModeFade() 给越过容器边缘的 chip 逐个写同元素 alpha mask —— 同元素 mask + backdrop-filter 有效，且渐隐是真透明（透出底下的清晰内容）。 */
+.mode-bar{flex:1;min-width:0;margin-left:-16px;overflow:hidden}
+.mode-scroll{
+  display:flex;gap:4px;overflow-x:auto;padding:0 4px 0 16px;
+  overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+}
+.mode-chip{flex:none;height:36px;padding:0 16px;border-radius:var(--r-pill);background:rgba(68,68,74,.52);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);color:var(--text-2);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .18s,color .18s,transform .12s var(--ease)}
 .mode-chip:active{transform:scale(.95)}
 .mode-chip.active{background:var(--accent);color:var(--accent-ink);font-weight:800}
 .mode-chip .rec{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:none}
@@ -194,7 +199,12 @@ svg{display:block;flex:none}
 .sc-reason .r-tag{flex:none;font-size:10.5px;font-weight:700;color:var(--text-3);background:var(--fill);border-radius:5px;padding:1px 5px;margin-top:1px}
 .sc-reason span:last-child{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
-.metrics{display:flex;background:var(--fill);border-radius:var(--r-md);padding:9px 2px}
+.metrics{display:flex;flex-direction:column;background:var(--fill);border-radius:var(--r-md);padding:9px 2px 0}
+.metrics-row{display:flex}
+.metrics.no-split{padding-bottom:9px}
+.m-split{display:flex;align-items:center;justify-content:center;gap:10px;border-top:.5px solid var(--hair);margin:8px 12px 0;padding:5px 0 7px;font-size:11px;color:var(--text-3);line-height:1.4;white-space:nowrap}
+.m-split b{font-family:var(--num);font-size:11.5px;font-weight:600;margin-left:3px}
+.m-split i{width:.5px;height:9px;background:var(--hair);flex:none}
 .metric{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:0 2px;position:relative}
 .metric+.metric::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:.5px;background:var(--hair)}
 .m-k{font-size:10.5px;color:var(--text-3);line-height:1.3}
@@ -238,9 +248,15 @@ svg{display:block;flex:none}
 .d-sec.warnbox{background:var(--up-dim);border-radius:12px;padding:10px 12px}
 .d-sec.warnbox .d-head span{color:var(--up)}
 .d-sec.warnbox p{font-size:12px;color:var(--text-2);line-height:1.5}
+.buy-verdict{background:var(--card-2);border-radius:12px;padding:10px 12px}
+.bv-pill{height:22px;padding:0 9px;border-radius:var(--r-pill);font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;background:var(--fill-2);color:var(--text-2)}
+.buy-verdict.buy .bv-pill{background:var(--accent);color:var(--accent-ink)}
+.buy-verdict.reject .bv-pill{background:var(--up-dim);color:var(--up)}
+.bv-sum{font-size:12.5px;font-weight:600;color:var(--text);line-height:1.5}
+.d-note{font-size:11px;color:var(--text-3);line-height:1.55}
 .fund-rows{display:flex;flex-direction:column;gap:7px}
 .fr{display:flex;align-items:center;gap:8px;height:20px}
-.fr>span{width:70px;flex:none;font-size:12px;color:var(--text-2)}
+.fr>span{width:82px;flex:none;font-size:12px;color:var(--text-2);white-space:nowrap}
 .fr>span.em{color:var(--text);font-weight:600}
 .fr-bar{position:relative;flex:1;height:6px;border-radius:3px;background:var(--fill);overflow:hidden}
 .fr-bar i{position:absolute;top:0;bottom:0;border-radius:3px}
@@ -368,18 +384,33 @@ svg{display:block;flex:none}
 .notes li b{color:var(--text);font-weight:600}
 .notes li::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--text-3);margin-top:8px;flex:none}
 
-/* ---------- 底部导航 ---------- */
+/* ---------- 底部悬浮胶囊导航（对齐 radar_split_mobile 的液态玻璃 TabBar） ---------- */
 .tabbar{
-  position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:480px;z-index:50;
-  display:flex;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
-  background:rgba(16,16,18,.86);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
-  border-top:.5px solid rgba(255,255,255,.1);
+  position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:max-content;max-width:calc(100% - 8px);height:52px;padding:4px;z-index:50;
+  display:inline-flex;align-items:center;gap:4px;border-radius:var(--r-pill);
+  background:rgba(68,68,74,.52);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
 }
-.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 0 2px;color:var(--text-3);font-size:10.5px;font-weight:600;transition:color .18s;position:relative}
-.tab-ico{width:46px;height:28px;border-radius:var(--r-pill);display:grid;place-items:center;transition:background .2s var(--ease),color .18s}
-.tab.active{color:var(--accent)}
-.tab.active .tab-ico{background:var(--accent-dim)}
-.tab:active .tab-ico{transform:scale(.92)}
+/* 滑动穿越的浅亮胶囊指示器：与外框上下左右严格保持 4px 等距 */
+.tab-glider{
+  position:absolute;left:0;top:4px;height:44px;width:0;border-radius:var(--r-pill);
+  background:rgba(255,255,255,.09);pointer-events:none;z-index:0;
+  transition:transform .34s cubic-bezier(.28,1.18,.4,1),width .28s cubic-bezier(.22,1,.36,1);
+}
+.tab{
+  position:relative;z-index:1;flex:none;min-width:76px;height:44px;border-radius:var(--r-pill);padding:0 12px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  font-size:13px;font-weight:600;color:rgba(255,255,255,.62);
+  -webkit-tap-highlight-color:transparent;
+  transition:color .24s var(--ease),transform .18s var(--ease);
+}
+@media(max-width:400px){.tab{min-width:66px;padding:0 10px}}
+.tab-ico{width:18px;height:18px;flex:none;display:grid;place-items:center}
+.tab-ico svg{width:18px;height:18px}
+.tab-txt{white-space:nowrap}
+.tab.active{color:#fff}
+.tab:active{transform:scale(.96)}
+@media(hover:hover){.tab:not(.active):hover{color:rgba(255,255,255,.82)}}
 
 /* ---------- 底部弹层 ---------- */
 .sheet-root{position:fixed;inset:0;z-index:100;display:none;justify-content:center;align-items:flex-end}
@@ -435,7 +466,13 @@ svg{display:block;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 @keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* —— 减弱动态效果：动效白名单 ——
+   底部悬浮胶囊的指示器位移 / 宽度 / 文字色是导航定位的唯一反馈，
+   用户设备开着「减弱动态效果」时也必须看得见，故排除在压瞬时之外；
+   其余动效照旧压成 0.01ms。 */
+@media (prefers-reduced-motion:reduce){
+  *:not(.tab-glider):not(.tab):not(.tab-ico):not(.tab-txt){animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
 
 /* ============================================================
    K 线详情弹层（点击候选卡片弹出）
@@ -458,22 +495,23 @@ svg{display:block;flex:none}
 .kl-chg-amt{font-family:var(--num);font-size:13px;font-weight:600;color:var(--text-2)}
 .kl-note{font-size:11.5px;color:var(--text-3);line-height:1.5;padding:6px 20px 0}
 .kl-note.err{color:var(--warn)}
-.kl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 20px 0}
+.kl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:14px 20px 0}
 .kl-kv{background:var(--fill);border-radius:var(--r-sm);padding:7px 10px;min-width:0;display:flex;flex-direction:column;gap:2px}
 .kl-kv .k{font-size:11px;color:var(--text-3);line-height:1.3;white-space:nowrap}
 .kl-kv .v{font-family:var(--num);font-size:14px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kl-chart{padding:14px 0 0}
-.kl-legend{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:0 20px 6px;font-size:11px;color:var(--text-3)}
-.kl-legend i{display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
-.kl-legend em{font-style:normal;color:var(--text-3);opacity:.75;margin-left:auto;white-space:nowrap}
-.kl-cv-wrap{padding:0 12px}
+.kl-legend{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px;padding:0 20px 4px;font-size:11px;color:var(--text-3);line-height:1.45}
+.kl-legend .lg{display:inline-flex;align-items:center;white-space:nowrap}
+.kl-legend i{display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px;flex:none}
+.kl-legend .lg b{font-family:var(--num);font-weight:600;color:var(--text);margin-left:4px;font-size:11px}
+.kl-cv-wrap{padding:0 16px}
 .kl-cv{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
-.kl-meta{display:flex;flex-wrap:wrap;gap:4px 10px;padding:0 20px 8px;min-height:36px;align-content:flex-start;font-size:11.5px;color:var(--text-2);font-family:var(--num)}
+.kl-meta{display:flex;flex-wrap:wrap;gap:3px 10px;padding:0 20px 6px;min-height:38px;align-content:flex-start;font-size:11.5px;color:var(--text-2);font-family:var(--num);line-height:1.5}
 .kl-meta b{color:var(--text);font-weight:600}
-.kl-sec{margin:14px 20px 0;background:var(--fill);border-radius:var(--r-md);padding:12px 14px}
-.kl-sec-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-2);margin-bottom:10px}
-.kl-sec-h em{font-style:normal;font-size:11px;color:var(--text-3)}
-.kl-foot{display:flex;gap:8px;padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:.5px solid var(--hair);flex:none}
-.kl-btn{flex:1;height:42px;border-radius:var(--r-pill);background:var(--card-2);color:var(--text);font-size:13.5px;font-weight:600;transition:transform .14s var(--ease),background .15s}
-.kl-btn:active{transform:scale(.97);background:var(--card-3)}
-@media(hover:hover){.kl-btn:hover{background:var(--card-3)}}
+.kl-sub{margin-top:9px}
+.kl-sub-h{display:flex;align-items:flex-start;gap:8px;padding:0 4px 3px;font-size:11px;line-height:1.5;min-height:20px}
+.kl-sub-t{flex:none;color:var(--text-3);font-weight:600;letter-spacing:.2px}
+.kl-sub-v{display:flex;flex-wrap:wrap;gap:0 5px;min-width:0;color:var(--text-2)}
+.kl-sub-v span{white-space:nowrap}
+.kl-sub-v b{font-family:var(--num);font-weight:600}
+.kl-sub-main .kl-sub-h{gap:6px}
