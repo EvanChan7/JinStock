@@ -5,6 +5,7 @@
   'use strict';
   const JJ = window.JJ = window.JJ || {};
   const Api = JJ.Api;
+  const TA = JJ.TA;
 
   /* ================= 时间 ================= */
   function getBJDate() { const n = new Date(); return new Date(n.getTime() + 8 * 3600000 + n.getTimezoneOffset() * 60000); }
@@ -82,8 +83,16 @@
     return days;
   }
 
-  /* ================= 情绪温度 ================= */
-  function tempLevelOf(t) {
+  /* 情绪温度五档 —— 与原版逐字一致：
+   * 盘前（昨日情绪口径）30/45/60/78；盘中/盘后（今日实时口径）20/40/60/80 */
+  function tempLevelOf(t, pre) {
+    if (pre) {
+      if (t < 30) return { key: 'freeze', level: '冰点', advice: '空仓' };
+      if (t < 45) return { key: 'ebb', level: '退潮', advice: '极轻仓' };
+      if (t < 60) return { key: 'shock', level: '震荡', advice: '轻仓快进快出' };
+      if (t < 78) return { key: 'warm', level: '回暖', advice: '正常操作' };
+      return { key: 'hot', level: '过热', advice: '警惕退潮' };
+    }
     if (t < 20) return { key: 'freeze', level: '冰点', advice: '空仓' };
     if (t < 40) return { key: 'ebb', level: '退潮', advice: '极轻仓' };
     if (t < 60) return { key: 'shock', level: '震荡', advice: '轻仓' };
@@ -130,7 +139,7 @@
         { num: Math.round(zbr * 100) + '%', label: '炸板率', tone: zbr >= 0.3 ? 'warn' : '' }
       ];
     }
-    const lv = tempLevelOf(temp);
+    const lv = tempLevelOf(temp, pre);
     return { temp: temp, level: lv.level, levelKey: lv.key, advice: lv.advice, metrics: metrics, pre: pre };
   }
   function getActiveTemp() {
@@ -245,16 +254,20 @@
     erjinsan: { name: '二进三', full: '二进三打板', type: 'board', lbc: 2, bidMin: 3.5, bidMax: 9.8, mvMin: 10, mvMax: 300, rule: '9:25 定盘 · 主板昨日二板 · 竞价 3.5–9.8% · 剔一字' },
     huidiao: { name: '反包', full: '涨停反包', type: 'reverse', chgMin: 3, chgMax: 19.5, mvMin: 10, mvMax: 300, rule: '7 日内涨停 · 缩量回调 · 今日放量反包站上昨收' },
     weipan: { name: '尾盘', full: '尾盘 2:50', type: 'reverse', chgMin: -3, chgMax: 7, mvMin: 20, mvMax: 300, rule: '强势横盘 · 站上均价 · 抢筹 · 次日溢价' },
+    weipanN: { name: '尾盘N', full: '尾盘N · 趋势共振', type: 'reverse', chgMin: -3, chgMax: 7, mvMin: 20, mvMax: 300, rule: '均线多头 · 站上BOLL中轨/熊线/多空线 · 中线强势≥1 · 无超跌' },
+    weipanG: { name: '尾盘G', full: '尾盘G · 尾盘 + 趋势门槛', type: 'reverse', chgMin: -3, chgMax: 7, mvMin: 20, mvMax: 300, rule: '原尾盘评分与买点 · 叠加均线多头 / BOLL中轨 / 熊线 / 多空线 / 中线强势≥1 / 无超跌 硬门槛' },
     dixi: { name: '低吸', full: '绿盘低吸', type: 'reverse', chgMin: -7, chgMax: 0.5, mvMin: 20, mvMax: 200, rule: '昨日涨停 · 今日低开企稳 · 主力净流入' },
     dixi_dt: { name: '跌停', full: '跌停低吸', type: 'reverse', chgMin: -20, chgMax: 0.5, mvMin: 20, mvMax: 200, rule: '触及跌停 · 撬板放量 · 昨日涨停' }
   };
-  const MODE_LIST = ['yijiner', 'erjinsan', 'huidiao', 'weipan', 'dixi', 'dixi_dt'];
+  const MODE_LIST = ['yijiner', 'erjinsan', 'huidiao', 'weipan', 'weipanN', 'weipanG', 'dixi', 'dixi_dt'];
 
   const BUY_TIME = {
     yijiner: { window: '09:25:00 - 09:25:59', deadline: '09:26:00', warn: '9:26 后涨停买不到，不追' },
     erjinsan: { window: '09:25:00 - 09:25:59', deadline: '09:26:00', warn: '条件不满足立即放弃' },
     huidiao: { window: '10:00:00 - 14:30:00', deadline: '14:30:00', warn: '未突破昨收的慢慢涨不算反包' },
     weipan: { window: '14:50:00 - 14:55:00', deadline: '14:55:00', warn: '14:55 后急拉不追，容易骗炮' },
+    weipanN: { window: '14:50:00 - 14:55:00', deadline: '14:55:00', warn: '跌破多空线即止损，不补仓' },
+    weipanG: { window: '14:50:00 - 14:55:00', deadline: '14:55:00', warn: '14:55 后急拉不追，容易骗炮' },
     dixi: { window: '09:30:00 - 09:32:00', deadline: '09:32:00', warn: '9:32 后没企稳放弃' },
     dixi_dt: { window: '09:40:00 - 10:00:00', deadline: '10:00:00', warn: '10 点后二次撬板仓位减半' }
   };
@@ -263,6 +276,8 @@
     erjinsan: { buyNote: '9:25 竞价', tp1Pct: 3, tp2Pct: 6, stopPct: 3, timeTag: '今买明卖' },
     huidiao: { buyNote: '破昨收', tp1Pct: 5, tp2Pct: 10, stopPct: 3, timeTag: '盘中打板' },
     weipan: { buyNote: '14:50 现价', tp1Pct: 2, tp2Pct: 4, stopPct: 3, timeTag: '今买明卖' },
+    weipanN: { buyNote: '14:50 现价', tp1Pct: 3, tp2Pct: 6, stopPct: 4, timeTag: '尾盘买' },
+    weipanG: { buyNote: '14:50 现价', tp1Pct: 2, tp2Pct: 4, stopPct: 3, timeTag: '今买明卖' },
     dixi: { buyNote: '绿盘现价', tp1Pct: 2, tp2Pct: 5, stopPct: 3, timeTag: '早盘买' },
     dixi_dt: { buyNote: '撬板瞬间', tp1Pct: 5, tp2Pct: 10, stopPct: 4, timeTag: '撬板买' }
   };
@@ -271,6 +286,8 @@
     erjinsan: { mustHave: ['竞价6-9%', '量比≥1.5', '昨日换手≤20%', '温度≥40'], canBuy: function (s) { return s.total >= 65 && !s.redFlag && (s.certainty.level === 'S' || s.certainty.level === 'A') && getActiveTemp() != null && getActiveTemp() >= 40; }, waitBuy: function (s) { return s.total >= 50 && !s.redFlag; }, reject: function (s) { return s.redFlag || s.total < 50; } },
     huidiao: { mustHave: ['7日内涨停', '今日突破昨收', '量比≥1.5', '今日未涨停', '站上均价'], canBuy: function (s) { const fl = s.low > 0 ? (s.price - s.low) / s.low * 100 : 0; return s.total >= 60 && !s.redFlag && s.price > s.prevClose && s.volumeRatio >= 1.5 && s.price > s.avgPrice && fl >= 1 && s.realChange > 0; }, waitBuy: function (s) { return s.total >= 45 && !s.redFlag && s.realChange > 0; }, reject: function (s) { return s.redFlag || s.realChange <= 0 || s.price < s.prevClose * 0.99; } },
     weipan: { mustHave: ['涨幅2-6%', '量比1.2-2.5', '现价>均价', '主力净流入>0', '收盘近最高'], canBuy: function (s) { const pos = (s.high > s.low) ? (s.price - s.low) / (s.high - s.low) : 0; return s.total >= 60 && !s.redFlag && s.mainInflow > 0 && pos >= 0.85 && s.volumeRatio >= 1.2 && s.volumeRatio <= 2.5; }, waitBuy: function (s) { return s.total >= 45 && !s.redFlag; }, reject: function (s) { return s.redFlag || s.realChange < 0 || s.price < s.avgPrice; } },
+    weipanN: { mustHave: ['均线多头', '站上BOLL中轨', '站上熊线', '中线强势≥1', '无超跌', '站上多空线'], canBuy: function (s) { const t = s._ta; return s.total >= 60 && !s.redFlag && !!t && t.qs >= 2 && s.mainInflow > 0; }, waitBuy: function (s) { return s.total >= 45 && !s.redFlag; }, reject: function (s) { return s.redFlag || !s._ta || (s.avgPrice > 0 && s.price < s.avgPrice); } },
+    weipanG: { mustHave: ['涨幅2-6%', '量比1.2-2.5', '现价>均价', '主力净流入>0', '收盘近最高'], canBuy: function (s) { const pos = (s.high > s.low) ? (s.price - s.low) / (s.high - s.low) : 0; return s.total >= 60 && !s.redFlag && s.mainInflow > 0 && pos >= 0.85 && s.volumeRatio >= 1.2 && s.volumeRatio <= 2.5; }, waitBuy: function (s) { return s.total >= 45 && !s.redFlag; }, reject: function (s) { return s.redFlag || s.realChange < 0 || s.price < s.avgPrice; } },
     dixi: { mustHave: ['昨日涨停', '低开-2~-6%', '站上均价', '主力净流入>0', '小单净流出'], canBuy: function (s) { const mvY = s.circulationMV * 1e8; const sr = mvY > 0 ? s.smallInflow / mvY * 100 : 0; const fl = s.low > 0 ? (s.price - s.low) / s.low * 100 : 0; return s.total >= 60 && !s.redFlag && (s.certainty.level === 'S' || s.certainty.level === 'A') && s.mainInflow > 0 && sr <= 0 && fl >= 1 && getActiveTemp() != null && getActiveTemp() >= 30; }, waitBuy: function (s) { return s.total >= 45 && !s.redFlag; }, reject: function (s) { return s.redFlag || s.total < 45 || s.mainInflow < 0; } },
     dixi_dt: { mustHave: ['今日触及跌停', '跌停已撬开', '昨日涨停', '量比>1'], canBuy: function (s) { const ld = limDown(s.code, s.name, s.prevClose); const op = s.low <= ld * 1.005 && s.price > ld * 1.02; return s.total >= 60 && !s.redFlag && (s.certainty.level === 'S' || s.certainty.level === 'A') && op && s.volumeRatio > 1 && getActiveTemp() != null && getActiveTemp() >= 20; }, waitBuy: function (s) { return s.total >= 45 && !s.redFlag; }, reject: function (s) { const ld = limDown(s.code, s.name, s.prevClose); return s.redFlag || s.total < 45 || s.low > ld * 1.005; } }
   };
@@ -316,7 +333,7 @@
   const SECTOR_REASON_MAP = { '半导体': '芯片国产替代', '电子元件': '消费电子/PCB', '光学光电子': '面板/LED', '软件开发': 'AI应用/信创', '计算机设备': '信创/算力', '互联网服务': 'AI应用', '通信设备': '算力/5G', '消费电子': '消费电子', '汽车零部件': '新能源车/智驾', '汽车整车': '汽车', '电池': '锂电池/固态电池', '光伏设备': '光伏/储能', '风电设备': '风电', '电力': '电力改革', '医疗服务': '创新药/医疗', '化学制药': '创新药', '生物制品': '生物医药', '中药': '中药', '证券': '券商旗手', '银行': '大金融', '保险': '保险', '房地产': '地产政策', '军工': '国防军工', '航天航空': '航天军工', '船舶制造': '船舶周期', '机器人': '人形机器人', '通用设备': '工业母机', '专用设备': '高端制造', '自动化设备': '自动化', '有色金属': '资源涨价', '煤炭': '能源', '石油行业': '油气', '钢铁': '钢铁重组', '化工': '化工涨价', '食品饮料': '消费复苏', '白酒': '白酒消费', '旅游酒店': '旅游复苏', '游戏': 'AI游戏', '传媒': '传媒/短剧', '教育': '教育政策', '农业': '粮食安全', '化肥': '农化', '养殖': '猪周期', '纺织服装': '出口/消费', '家用电器': '家电', '商业百货': '消费', '环保': '环保政策', '公用事业': '公用事业', '工程建设': '基建', '装修装饰': '地产链', '水泥建材': '基建', '塑料制品': '新材料', '橡胶制品': '轮胎', '电源设备': '电源', '电网设备': '电网', '电机': '电机', '仪器仪表': '仪器仪表', '珠宝首饰': '黄金珠宝' };
   function getZTReason(code, hybk) {
     const r = S.ztReasons[code];
-    if (r && r.reason) return { text: r.reason, source: 'ths', zttj: r.zttj || '' };
+    if (r && r.reason) return { text: r.reason, source: r._src === 'ths' ? 'ths' : 'api', zttj: r.zttj || '' };
     if (hybk && SECTOR_REASON_MAP[hybk]) return { text: SECTOR_REASON_MAP[hybk], source: 'sector', zttj: '' };
     return { text: hybk || '题材待确认', source: 'industry', zttj: '' };
   }
@@ -328,11 +345,12 @@
     const volume = parseFloat(q.f5) || 0, amount = parseFloat(q.f6) || 0;
     const avgPrice = (amount > 0 && volume > 0) ? amount / (volume * 100) : price;
     const bidChange = (open > 0 && prevClose > 0) ? (open - prevClose) / prevClose * 100 : (parseFloat(q.f3) || 0);
+    const fundDataMissing = (q._source === 'tencent' || q.f62 === null || q.f62 === undefined || q.f62 === '');
     return {
       code: q.f12, name: q.f14, price: price, high: high, low: low, open: open, prevClose: prevClose, avgPrice: avgPrice, bidChange: bidChange,
       realChange: parseFloat(q.f3) || 0, circulationMV: (parseFloat(q.f21) || 0) / 1e8, turnover: parseFloat(q.f8) || 0, volumeRatio: parseFloat(q.f10) || 0,
       amount: amount, volume: volume, mainInflow: parseFloat(q.f62) || 0, superInflow: parseFloat(q.f66) || 0, bigInflow: parseFloat(q.f72) || 0, midInflow: parseFloat(q.f78) || 0, smallInflow: parseFloat(q.f84) || 0,
-      industry: q.f100 || '', listingDate: q.f26, boardType: getBoardType(q.f12),
+      industry: q.f100 || '', listingDate: q.f26, boardType: getBoardType(q.f12), rawQuote: q, _fundDataMissing: fundDataMissing,
       yesterdayLbc: poolItem ? (parseInt(poolItem.lbc, 10) || 0) : 0, yesterdayFund: poolItem ? (parseFloat(poolItem.fund) || 0) : 0,
       yesterdayFbt: poolItem ? (poolItem.fbt || '') : '', yesterdayZbc: poolItem ? (parseInt(poolItem.zbc, 10) || 0) : 0,
       yesterdayHs: poolItem ? (parseFloat(poolItem.hs) || 0) : 0, zttj: poolItem && poolItem.zttj ? poolItem.zttj : null
@@ -436,8 +454,11 @@
     const t = s.turnover;
     if (t >= 3 && t <= 10) C += 10; else if (t >= 1 && t < 3) C += 5; else if (t > 0) C += 1;
     let D = 0; const mvY = s.circulationMV * 1e8;
-    const ir = mvY > 0 ? s.mainInflow / mvY * 100 : 0;
-    if (ir >= 0.5) D += 15; else if (ir >= 0.1) D += 10; else if (ir >= 0) D += 5;
+    if (s._fundDataMissing) D = 10;
+    else {
+      const ir = mvY > 0 ? s.mainInflow / mvY * 100 : 0;
+      if (ir >= 0.5) D += 15; else if (ir >= 0.1) D += 10; else if (ir >= 0) D += 5;
+    }
     let E = 0; const sc = getSectorLimitUpCount(s.industry);
     if (sc >= 3) E += 10; else if (sc >= 2) E += 7; else if (sc >= 1) E += 4;
     let total = A + B + C + D + E + getGoodNewsBonus(s);
@@ -446,6 +467,44 @@
     if (pos < 0.6) { total = Math.min(total, 30); red = true; }
     if (lb > 5) { total = Math.min(total, 40); red = true; }
     if (s.price < s.avgPrice) { total = 0; red = true; }
+    return { total: Math.max(0, Math.min(100, Math.round(total))), redFlag: red, redReasons: red ? ['红线触发'] : [] };
+  }
+  /* 尾盘N · 趋势共振评分（100 分）
+   * 入选池已满足五条件，评分用于在池内排序：
+   * A 趋势强度 30（均线发散度 + 多空线斜率）· B 主力状态 25（中线强势）· C 位置 20（距21日高 + 相对多空线）
+   * D 量能 15（量比 + 换手）· E 资金/板块 10（主力净流入占比 + 板块涨停数） */
+  function scoreWeiPanN(s) {
+    const t = s._ta;
+    if (!t) return { total: 0, redFlag: true, redReasons: ['指标缺失'] };
+    let A = 0;
+    const spread = t.ma20 > 0 ? (t.ma5 / t.ma20 - 1) * 100 : 0;
+    if (spread >= 4) A += 15; else if (spread >= 2.5) A += 12; else if (spread >= 1.5) A += 9; else if (spread >= 0.8) A += 6; else A += 3;
+    const slope = t.dkPrev > 0 ? (t.dk / t.dkPrev - 1) * 100 : 0;
+    if (slope >= 1) A += 15; else if (slope >= 0.5) A += 12; else if (slope >= 0.2) A += 8; else if (slope > 0) A += 4; else A += 1;
+    let B = 0;
+    if (t.qs >= 8) B += 25; else if (t.qs >= 5) B += 21; else if (t.qs >= 3) B += 17; else if (t.qs >= 2) B += 13; else B += 8;
+    let C = 0;
+    const nearHigh = t.hhv21 > 0 ? s.price / t.hhv21 : 0;
+    if (nearHigh >= 0.99) C += 12; else if (nearHigh >= 0.96) C += 9; else if (nearHigh >= 0.93) C += 6; else C += 3;
+    const dkDev = t.dk > 0 ? (s.price / t.dk - 1) * 100 : 0;
+    if (dkDev > 0 && dkDev <= 2) C += 8; else if (dkDev > 2 && dkDev <= 5) C += 6; else if (dkDev > 5) C += 3;
+    let D = 0; const lb = s.volumeRatio, to = s.turnover;
+    if (lb >= 1.2 && lb <= 2.5) D += 10; else if (lb >= 1 && lb < 1.2) D += 7; else if (lb > 2.5 && lb <= 4) D += 6; else if (lb > 0) D += 3;
+    if (to >= 3 && to <= 10) D += 5; else if (to >= 1 && to < 3) D += 3; else if (to > 10 && to <= 15) D += 2;
+    let E = 0; const mvY = s.circulationMV * 1e8;
+    if (!s._fundDataMissing) {
+      const ir = mvY > 0 ? s.mainInflow / mvY * 100 : 0;
+      if (ir >= 0.5) E += 6; else if (ir >= 0.1) E += 4; else if (ir >= 0) E += 2;
+    }
+    const sc = getSectorLimitUpCount(s.industry);
+    if (sc >= 3) E += 4; else if (sc >= 2) E += 3; else if (sc >= 1) E += 1;
+    let total = A + B + C + D + E;
+    let red = false;
+    if (lb > 5) { total = Math.min(total, 40); red = true; }
+    if (s.realChange > 9.5) { total = Math.min(total, 45); red = true; }
+    if (s.avgPrice > 0 && s.price < s.avgPrice) { total = 0; red = true; }
+    if (getActiveTemp() != null && getActiveTemp() < 20) { total = Math.min(total, 30); red = true; }
+    if (!s._fundDataMissing && mvY > 0 && s.mainInflow / mvY * 100 < -0.5) { total = Math.min(total, 40); red = true; }
     return { total: Math.max(0, Math.min(100, Math.round(total))), redFlag: red, redReasons: red ? ['红线触发'] : [] };
   }
   function lastZTYesterday(code) {
@@ -471,13 +530,16 @@
     let E = 0; const sc = getSectorLimitUpCount(s.industry); if (sc >= 1) E += 5;
     if (s.circulationMV >= 20 && s.circulationMV <= 150) E += 5; else if (s.circulationMV <= 200) E += 2;
     let F = 0;
-    const mainR = mvY > 0 ? s.mainInflow / mvY * 100 : 0, smallR = mvY > 0 ? s.smallInflow / mvY * 100 : 0;
-    if (mainR >= 1) F += 7.5; else if (mainR >= 0.5) F += 6; else if (mainR >= 0.2) F += 4.5; else if (mainR >= 0) F += 3;
-    const bigTotal = s.superInflow + s.bigInflow; if (bigTotal > 0) F += 4; else if (bigTotal === 0) F += 1.5;
-    if (smallR <= -0.3) F += 3.5; else if (smallR <= -0.1) F += 3; else if (smallR <= 0) F += 1.5;
+    if (s._fundDataMissing) F = 7.5;
+    else {
+      const mainR = mvY > 0 ? s.mainInflow / mvY * 100 : 0, smallR = mvY > 0 ? s.smallInflow / mvY * 100 : 0;
+      if (mainR >= 1) F += 7.5; else if (mainR >= 0.5) F += 6; else if (mainR >= 0.2) F += 4.5; else if (mainR >= 0) F += 3;
+      const bigTotal = s.superInflow + s.bigInflow; if (bigTotal > 0) F += 4; else if (bigTotal === 0) F += 1.5;
+      if (smallR <= -0.3) F += 3.5; else if (smallR <= -0.1) F += 3; else if (smallR <= 0) F += 1.5;
+    }
     let total = (A + B + C + D + E + F) * getTempFactor() + getGoodNewsBonus(s);
     let red = false;
-    if (s.mainInflow < 0 && s.smallInflow > 0 && Math.abs(s.smallInflow) > Math.abs(s.mainInflow) * 0.5) { total = 0; red = true; }
+    if (!s._fundDataMissing) { if (s.mainInflow < 0 && s.smallInflow > 0 && Math.abs(s.smallInflow) > Math.abs(s.mainInflow) * 0.5) { total = 0; red = true; } }
     if (oc < -7) { total = 0; red = true; }
     if (s.realChange < -9.5) { total = 0; red = true; }
     if (lb > 3) { total = 0; red = true; }
@@ -536,7 +598,7 @@
         { k: '近7日涨停', v: h.length > 0 }, { k: '距今1-7日', v: rd >= 1 && rd <= 7 }, { k: '突破昨收', v: s.price > s.prevClose }, { k: '量比≥1.5', v: s.volumeRatio >= 1.5 },
         { k: '站上均价', v: s.price > s.avgPrice }, { k: '今日未涨停', v: !isLU }, { k: '涨幅≥3%', v: s.realChange >= 3 }, { k: '温度≥40', v: temp != null && temp >= 40 }
       ];
-    } else if (mode === 'weipan') {
+    } else if (mode === 'weipan' || mode === 'weipanG') {
       const aa = s.avgPrice > 0 ? (s.price - s.avgPrice) / s.avgPrice * 100 : 0;
       const pos = (s.high > s.low) ? (s.price - s.low) / (s.high - s.low) : 0.5;
       const mvY = s.circulationMV * 1e8, ir = mvY > 0 ? s.mainInflow / mvY * 100 : 0;
@@ -544,6 +606,14 @@
       checks = [
         { k: '涨幅2-6%', v: s.realChange >= 2 && s.realChange <= 6 }, { k: '量比1.2-2.5', v: s.volumeRatio >= 1.2 && s.volumeRatio <= 2.5 }, { k: '换手3-10%', v: s.turnover >= 3 && s.turnover <= 10 },
         { k: '现价>均价', v: aa > 0 }, { k: '主力流入>0', v: ir > 0 }, { k: '收盘位置>85%', v: pos >= 0.85 }, { k: '距高点<2%', v: sh <= 2 }, { k: '温度≥40', v: temp != null && temp >= 40 }
+      ];
+    } else if (mode === 'weipanN') {
+      const t = s._ta || null;
+      const ck = (t && TA) ? TA.checks(t) : { ma: false, boll: false, xiong: false, qs: false, dd: false, zd: false, dk: false };
+      checks = [
+        { k: '均线多头', v: ck.ma }, { k: '站上BOLL中轨', v: ck.boll }, { k: '站上熊线', v: ck.xiong }, { k: '中线强势≥1', v: ck.qs },
+        { k: '短线超跌=0', v: ck.dd }, { k: '中线超跌=0', v: ck.zd }, { k: '站上多空线', v: ck.dk }, { k: '强势加速≥3', v: !!(t && t.qs >= 3) },
+        { k: '量比≥1.2', v: s.volumeRatio >= 1.2 }, { k: '温度≥40', v: temp != null && temp >= 40 }
       ];
     } else if (mode === 'dixi') {
       const lastZT = lastZTYesterday(s.code);
@@ -579,7 +649,31 @@
     const cfg = MODE_CONFIG[mode];
     const F = filters || {};
     const funnel = [];
-    let merged = [];
+    let merged = [], pending = [];
+    /* 筛选口径与原版逐字一致（原版读 DOM 输入，空值/0 回落到默认值的语义也一并保留） */
+    const bMin = parseFloat(F.bidMin) || 0, bMax = parseFloat(F.bidMax) || 20;
+    const cMin2 = parseFloat(F.chgMin) || -99, cMax2 = parseFloat(F.chgMax) || 99;
+    const mvMin = parseFloat(F.mvMin) || 0, mvMax = parseFloat(F.mvMax) || 9999;
+    const vrMin = parseFloat(F.vrMin) || 0, vrMax = parseFloat(F.vrMax) || 999;
+    const toMin = parseFloat(F.toMin) || 0, toMax = parseFloat(F.toMax) || 999;
+    const prMin = parseFloat(F.prMin) || 0, prMax = parseFloat(F.prMax) || 99999;
+    function passCommon(s) {
+      if (mode === 'yijiner' || mode === 'erjinsan') {
+        if (s.bidChange < bMin || s.bidChange > bMax) return false;
+      } else {
+        if (s.realChange < cMin2 || s.realChange > cMax2) return false;
+      }
+      if (s.circulationMV > 0 && (s.circulationMV < mvMin || s.circulationMV > mvMax)) return false;
+      if (s.volumeRatio < vrMin || s.volumeRatio > vrMax) return false;
+      if (s.turnover < toMin || s.turnover > toMax) return false;
+      if (s.price < prMin || s.price > prMax) return false;
+      if (board === 'main' && !isMainBoard(s.code)) return false;
+      if (board === 'gem' && !isGemBoard(s.code)) return false;
+      if (F.filterAvg && s.avgPrice > 0 && s.price < s.avgPrice) return false;
+      if (F.filterNew) { const d = getListingDays(s.listingDate); if (d !== null && d < 60) return false; }
+      if ((mode === 'weipan' || mode === 'weipanN' || mode === 'weipanG') && F.filterInflow && s.mainInflow <= 0) return false;
+      return true;
+    }
     if (mode === 'yijiner' || mode === 'erjinsan') {
       const base = S.latestZTPool.filter(function (item) { return (parseInt(item.lbc, 10) || 0) === cfg.lbc && isMainBoard(item.c) && !isST(item.n); });
       funnel.push({ n: base.length, l: '昨日' + cfg.lbc + '板' });
@@ -612,7 +706,7 @@
       });
       funnel.push({ n: cands.length, l: '回调+启动' });
       merged = cands;
-    } else if (mode === 'weipan') {
+    } else if (mode === 'weipan' || mode === 'weipanN' || mode === 'weipanG') {
       const base = S.quotes.map(function (q) { return mergeQuote(q, null); }).filter(function (s) {
         if (!isTradableBoard(s.code)) return false; if (isST(s.name)) return false;
         if (!s.price || s.price <= 0) return false; if (!s.volume || s.volume <= 0) return false; return true;
@@ -622,9 +716,21 @@
       if (isNaN(cMin)) cMin = -3; if (isNaN(cMax)) cMax = 7;
       const chgFiltered = base.filter(function (s) { return s.realChange >= cMin && s.realChange <= cMax; });
       funnel.push({ n: chgFiltered.length, l: '涨幅' + cMin + '~' + cMax + '%' });
-      const mvMin = parseFloat(F.mvMin) || 0, mvMax = parseFloat(F.mvMax) || 9999;
       merged = chgFiltered.filter(function (s) { if (!s.circulationMV || s.circulationMV <= 0) return true; return s.circulationMV >= mvMin && s.circulationMV <= mvMax; });
       funnel.push({ n: merged.length, l: '市值' + mvMin + '-' + mvMax + '亿' });
+      if (mode === 'weipanN' || mode === 'weipanG') {
+        /* 先过通用筛选，只对可能入选的股票拉日线指标；指标缺失的进 pending 由界面层异步同步 */
+        const cands = merged.filter(passCommon);
+        const withTA = [], noTA = [];
+        cands.forEach(function (s) {
+          const t = S.taMap[s.code];
+          if (t === undefined) noTA.push(s);
+          else if (t && TA.pass(t)) withTA.push(s);
+        });
+        merged = withTA;
+        pending = noTA.map(function (s) { return s.code; });
+        funnel.push({ n: withTA.length, l: '指标共振' });
+      }
     } else if (mode === 'dixi') {
       const cands = [];
       S.quotes.forEach(function (q) {
@@ -659,6 +765,8 @@
       else if (mode === 'erjinsan') sc = scoreErJinSan(s);
       else if (mode === 'huidiao') sc = scoreHuiDiao(s);
       else if (mode === 'weipan') sc = scoreWeiPan(s);
+      else if (mode === 'weipanG') { s._ta = S.taMap[s.code] || null; sc = scoreWeiPan(s); }
+      else if (mode === 'weipanN') { s._ta = S.taMap[s.code] || null; sc = scoreWeiPanN(s); }
       else if (mode === 'dixi') sc = scoreDiXi(s);
       else sc = scoreDiXiDT(s);
       return Object.assign({}, s, sc);
@@ -671,37 +779,14 @@
     });
     funnel.push({ n: scored.length, l: '评分完成' });
 
-    const bMin = parseFloat(F.bidMin), bMax = parseFloat(F.bidMax), cMin2 = parseFloat(F.chgMin), cMax2 = parseFloat(F.chgMax);
-    const mvMin = parseFloat(F.mvMin), mvMax = parseFloat(F.mvMax);
-    const vrMin = parseFloat(F.vrMin), vrMax = parseFloat(F.vrMax);
-    const toMin = parseFloat(F.toMin), toMax = parseFloat(F.toMax);
-    const prMin = parseFloat(F.prMin), prMax = parseFloat(F.prMax);
-    let result = scored.filter(function (s) {
-      if (mode === 'yijiner' || mode === 'erjinsan') {
-        if (!isNaN(bMin) && s.bidChange < bMin) return false;
-        if (!isNaN(bMax) && s.bidChange > bMax) return false;
-      } else {
-        if (!isNaN(cMin2) && s.realChange < cMin2) return false;
-        if (!isNaN(cMax2) && s.realChange > cMax2) return false;
-      }
-      if (s.circulationMV > 0 && ((!isNaN(mvMin) && s.circulationMV < mvMin) || (!isNaN(mvMax) && s.circulationMV > mvMax))) return false;
-      if ((!isNaN(vrMin) && s.volumeRatio < vrMin) || (!isNaN(vrMax) && s.volumeRatio > vrMax)) return false;
-      if ((!isNaN(toMin) && s.turnover < toMin) || (!isNaN(toMax) && s.turnover > toMax)) return false;
-      if ((!isNaN(prMin) && s.price < prMin) || (!isNaN(prMax) && s.price > prMax)) return false;
-      if (board === 'main' && !isMainBoard(s.code)) return false;
-      if (board === 'gem' && !isGemBoard(s.code)) return false;
-      if (F.filterAvg && s.avgPrice > 0 && s.price < s.avgPrice) return false;
-      if (F.filterNew) { const d = getListingDays(s.listingDate); if (d !== null && d < 60) return false; }
-      if (mode === 'weipan' && F.filterInflow && s.mainInflow <= 0) return false;
-      return true;
-    });
+    let result = scored.filter(passCommon);
     funnel.push({ n: result.length, l: '筛选后' });
     if (F.certOnly) {
       result = result.filter(function (s) { return s.certainty.level === 'S' || s.certainty.level === 'A'; });
       funnel.push({ n: result.length, l: 'S/A级' });
     }
     result.sort(function (a, b) { return b.total - a.total; });
-    return { stocks: result, funnel: funnel };
+    return { stocks: result, funnel: funnel, pending: pending };
   }
 
   /* ================= 明日一进二预选 ================= */
@@ -800,20 +885,14 @@
     if (temp >= 50) return { mode: 'weipan', reason: '尾盘情绪正常，尾盘 2:50 接力' };
     return { mode: 'dixi', reason: '尾盘温度偏低，谨慎低吸' };
   }
-  function defaultFiltersFor(mode) {
-    const c = MODE_CONFIG[mode];
-    return { bidMin: c.bidMin, bidMax: c.bidMax, chgMin: c.chgMin, chgMax: c.chgMax, vrMin: 0, vrMax: 99, toMin: 0, toMax: 99, prMin: 0, prMax: 999, mvMin: c.mvMin, mvMax: c.mvMax, filterST: true, filterNew: true, filterAvg: true, filterInflow: false, certOnly: false };
-  }
   function buildAdvice(stocks, mode) {
     if (!S.temp) return null;
     const t = S.temp;
     const sectors = computeHotSectors();
     const top = sectors[0] || null;
     const rec = recommendModeByTime(t.temp);
-    // 推荐个股 = 推荐模式（默认条件）下的 Top1，避免用当前模式的候选错配
-    let stock = null;
-    if (rec.mode === mode) stock = (stocks && stocks.length) ? stocks[0] : null;
-    else stock = computeMode(rec.mode, defaultFiltersFor(rec.mode), 'all').stocks[0] || null;
+    // 与原版一致：推荐个股取「当前模式当前筛选」的 Top1（_buyStatus / _tradeAdvice 均按当前模式计算）
+    const stock = (stocks && stocks.length) ? stocks[0] : null;
     const reasons = [];
     if (t.temp < 20) reasons.push('温度冰点，建议空仓，等情绪修复');
     else if (t.temp < 40) reasons.push('温度退潮，仓位控制在 2 成以内');
@@ -832,6 +911,18 @@
   }
 
   /* ================= 快照（9:25 竞价锁定） ================= */
+  /* 今日涨停池缓存：与原版一致 —— 仅缓存「15:00 后拉到的最终池」，盘后回看不再漂移 */
+  const STORAGE_TODAYPOOL = 'jj_todaypool_v1';
+  function loadTodayPoolCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(STORAGE_TODAYPOOL) || 'null');
+      if (c && c.date === todayDateStr() && c.savedAfter15) return c.pool;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function saveTodayPoolCache(pool) {
+    try { localStorage.setItem(STORAGE_TODAYPOOL, JSON.stringify({ date: todayDateStr(), at: Date.now(), savedAfter15: isAfter15(), pool: pool })); } catch (e) { /* ignore */ }
+  }
   function loadSnapshotIfToday() {
     try {
       const s = JSON.parse(localStorage.getItem(STORAGE_SNAP) || 'null');
@@ -848,6 +939,15 @@
     try { localStorage.setItem(STORAGE_SNAP, JSON.stringify(snap)); } catch (e) { /* 存储超限时忽略 */ }
     return snap;
   }
+  /* 刷新行情时若正处 09:25 竞价窗口且尚未锁快照 → 立即锁定（保证 9:25 定盘不漂移） */
+  function maybeLockSnapshot() {
+    if (S.snapActive || !S.quotes.length || !S.temp) return false;
+    const ts = getBJTimeStr();
+    if (ts < '092500' || ts > '092559') return false;
+    takeSnapshot(S.quotes, S.temp);
+    S.snapActive = true; S.snapMode = 'locked'; S.snapQuoteMap = null;
+    return true;
+  }
   async function rebuildBoardSnapshot(mode) {
     const cfg = MODE_CONFIG[mode];
     const codes = S.latestZTPool.filter(function (i) { return (parseInt(i.lbc, 10) || 0) === cfg.lbc && isMainBoard(i.c) && !isST(i.n); }).map(function (i) { return i.c; });
@@ -860,7 +960,7 @@
       d.f8 = mvY > 0 ? (parseFloat(d.f6) / mvY * 100).toFixed(2) : '0';
       return d;
     }, 6);
-    if (!Object.keys(map).length) return false;
+    /* 与原版一致：即使分时部分/全部失败也落快照（失败代码用当前行情兜底），进入 9:25 定盘口径 */
     const snap = { date: todayDateStr(), at: Date.now(), quotes: {}, temp: null, rebuild: true };
     S.quotes.forEach(function (q) { snap.quotes[q.f12] = map[q.f12] || { f2: q.f2, f5: q.f5, f6: q.f6, f8: q.f8, f10: q.f10, f62: q.f62, f66: q.f66, f72: q.f72, f78: q.f78, f84: q.f84 }; });
     try { localStorage.setItem(STORAGE_SNAP, JSON.stringify(snap)); } catch (e) { /* ignore */ }
@@ -868,10 +968,62 @@
     return true;
   }
 
+  /* ================= 尾盘N · 日线指标（牛熊辅助 / 主力状态 / BOLL中轨 / 均线） ================= */
+  const TA_CACHE_KEY = 'jj_ta_v1';
+  S.taMap = {}; S.taAt = 0; S.taDate = ''; S.taFinal = false; S.taInflight = {}; S.idxRel = null;
+  function loadTACache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(TA_CACHE_KEY) || 'null');
+      if (c && c.date === todayDateStr() && c.map && typeof c.map === 'object') { S.taMap = c.map; S.taAt = c.at || 0; S.taDate = c.date; S.taFinal = !!c.final; }
+    } catch (e) { /* ignore */ }
+  }
+  function saveTACache() {
+    try { localStorage.setItem(TA_CACHE_KEY, JSON.stringify({ date: todayDateStr(), at: S.taAt, final: S.taFinal, map: S.taMap })); } catch (e) { /* 超配额忽略 */ }
+  }
+  /* 盘中 20 分钟内视为新鲜；收盘后同步过的当日有效 */
+  function taFresh() {
+    if (S.taDate !== todayDateStr() || !S.taAt) return false;
+    if (S.taFinal) return true;
+    return (Date.now() - S.taAt) < 20 * 60 * 1000;
+  }
+  function clearTA(codes) {
+    (codes || Object.keys(S.taMap)).forEach(function (c) { delete S.taMap[c]; });
+    S.taAt = 0; S.taFinal = false;
+  }
+  async function ensureIndexRel() {
+    if (S.idxRel) return S.idxRel;
+    const res = await Promise.all([Api.fetchIndexKline('sh000001', 280), Api.fetchIndexKline('sz399001', 280)]);
+    S.idxRel = { sh: TA.indexRel(res[0]), sz: TA.indexRel(res[1]) };
+    return S.idxRel;
+  }
+  /* 拉取日线并计算指标；已有缓存的跳过，进行中的不重复拉 */
+  async function ensureTA(codes, onProgress) {
+    const need = (codes || []).filter(function (c) { return S.taMap[c] === undefined && !S.taInflight[c]; });
+    if (!need.length) return { total: 0 };
+    const idx = await ensureIndexRel();
+    let done = 0; const total = need.length;
+    need.forEach(function (c) { S.taInflight[c] = 1; });
+    await Api.mapPool(need, async function (code) {
+      try {
+        const bars = await Api.fetchDailyKline(code, 280);
+        let t = null;
+        if (bars && bars.length >= 60) t = TA.calc(bars, code.charAt(0) === '6' ? idx.sh : idx.sz);
+        S.taMap[code] = t || null;
+      } catch (e) { S.taMap[code] = null; }
+      delete S.taInflight[code];
+      done++;
+      if (onProgress) onProgress(done, total);
+    }, 10);
+    S.taAt = Date.now(); S.taDate = todayDateStr(); S.taFinal = isAfter15();
+    saveTACache();
+    return { total: total };
+  }
+
   /* ================= 数据加载 ================= */
   async function loadAll(progress) {
     progress = progress || function () {};
     progress('行情');
+    loadTACache();
     const quotesP = Api.fetchQuotes();
     const poolsP = Api.fetchRecentZTPools(8, getBJDate, fmtDate);
     quotesP.catch(function () {}); poolsP.catch(function () {});
@@ -894,9 +1046,12 @@
     S.latestDate = recentPools.length ? recentPools[0].date : '';
     progress('今日涨停池');
     const todayStr = todayDateStr();
-    const tp = await Api.fetchZTPool(todayStr);
+    /* 与原版一致：15:00 后拿到过的最终涨停池缓存复用，避免盘后回看漂移 */
+    let tp = loadTodayPoolCache();
+    if (!tp) tp = await Api.fetchZTPool(todayStr);
     S.todayZTPool = tp || [];
     S.todayDate = todayStr;
+    saveTodayPoolCache(S.todayZTPool);
     if (S.todayZTPool.length) S.tradingDaySet.add(todayStr);
     progress('涨停原因');
     S.ztReasons = S.latestZTPool.length ? await Api.fetchZTReasons(S.latestDate) : {};
@@ -911,7 +1066,7 @@
     return S.temp;
   }
 
-  /* 实时刷新：只更新行情与今日涨停池、温度 */
+  /* 实时刷新：只更新行情与今日涨停池、温度（与原版 refreshRealTime 口径一致） */
   async function refreshQuotes() {
     const quotes = await Api.fetchQuotes();
     if (!quotes || !quotes.length) throw new Error('行情接口返回空');
@@ -919,10 +1074,13 @@
     S.quoteMap.clear();
     S.quotes.forEach(function (q) { if (q && q.f12) S.quoteMap.set(q.f12, q); });
     try {
-      const tp = await Api.fetchZTPool(todayDateStr());
-      if (tp && tp.length) S.todayZTPool = tp;
+      if (!loadTodayPoolCache()) {
+        const tp = await Api.fetchZTPool(todayDateStr());
+        if (tp && tp.length) { S.todayZTPool = tp; saveTodayPoolCache(tp); }
+      }
     } catch (e) { /* 涨停池刷新失败沿用旧值 */ }
     S.temp = calcTemp(S.quotes, S.todayZTPool, S.latestZTPool);
+    maybeLockSnapshot();
     S.loadedAt = Date.now();
     return S.temp;
   }
@@ -930,7 +1088,8 @@
   window.JJ.Engine = {
     S: S,
     MODE_CONFIG: MODE_CONFIG, MODE_LIST: MODE_LIST, BUY_TIME: BUY_TIME, TRADE_ADVICE: TRADE_ADVICE, BUY_LOGIC: BUY_LOGIC,
-    loadAll: loadAll, refreshQuotes: refreshQuotes, computeMode: computeMode, rebuildBoardSnapshot: rebuildBoardSnapshot,
+    loadAll: loadAll, refreshQuotes: refreshQuotes, computeMode: computeMode, rebuildBoardSnapshot: rebuildBoardSnapshot, maybeLockSnapshot: maybeLockSnapshot,
+    ensureTA: ensureTA, clearTA: clearTA, taFresh: taFresh,
     calcTemp: calcTemp, tempLevelOf: tempLevelOf, getActiveTemp: getActiveTemp,
     checkBuyWindow: checkBuyWindow, getBuyStatus: getBuyStatus, getTradeAdvice: getTradeAdvice, getFundStrength: getFundStrength, getSectorStrengthLabel: getSectorStrengthLabel,
     getZTReason: getZTReason, validateLimitUpStatus: validateLimitUpStatus,
@@ -938,6 +1097,6 @@
     fbtHHMMSS: fbtHHMMSS,
     fmtMoney: fmtMoney, fmtMoneySign: fmtMoneySign,
     getBJDate: getBJDate, getBJTimeStr: getBJTimeStr, todayDateStr: todayDateStr, todayISO: todayISO, sessionPhase: sessionPhase,
-    hhmm: hhmm, isAfter15: isAfter15, isWeekend: isWeekend, isMainBoard: isMainBoard, isGemBoard: isGemBoard, isST: isST
+    hhmm: hhmm, isAfter15: isAfter15, isAfterAuction: function () { return getBJTimeStr() > '092559'; }, isWeekend: isWeekend, isMainBoard: isMainBoard, isGemBoard: isGemBoard, isST: isST
   };
 })();

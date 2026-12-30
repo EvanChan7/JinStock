@@ -67,11 +67,18 @@
         </button>
       </div>
       <div class="active-filters" id="activeFilters" hidden></div>
+      <div class="ta-bar" id="taBar" hidden></div>
 
       <div class="stock-list" id="stockList">
         <div class="skel sm"></div>
         <div class="skel"></div>
         <div class="skel"></div>
+      </div>
+      <div class="export-wrap" id="exportWrap" hidden>
+        <button class="export-btn" id="btnExport" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>导出表格</span><i id="exportCount"></i>
+        </button>
       </div>
       <p class="tail" id="pickTail">评分是相对排序，「可买入」是多条件核验结果，不构成投资建议。</p>
     </section>
@@ -166,6 +173,55 @@
   </nav>
 </div>
 
+<!-- K 线详情弹层 -->
+<div class="kl-root" id="klRoot" aria-hidden="true">
+  <div class="kl-backdrop" data-kl-close></div>
+  <div class="kl-sheet" role="dialog" aria-modal="true" aria-labelledby="klName">
+    <div class="kl-grab"></div>
+    <div class="kl-head">
+      <div class="kl-id">
+        <h3 class="kl-name" id="klName">—</h3>
+        <span class="kl-code" id="klCode"></span>
+        <span class="tag" id="klTag"></span>
+        <span class="tag" id="klInd" hidden></span>
+      </div>
+      <button class="icon-btn kl-x" type="button" data-kl-close aria-label="关闭">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="kl-body" id="klBody">
+      <div class="kl-price-row">
+        <b class="kl-price" id="klLast">—</b>
+        <div class="kl-chg-box"><span class="kl-chg" id="klChg"></span><span class="kl-chg-amt" id="klChgAmt"></span></div>
+      </div>
+      <p class="kl-note" id="klNote">正在读取日K…</p>
+      <div class="kl-chart">
+        <div class="kl-legend">
+          <span><i style="background:#f5b544"></i>MA5</span>
+          <span><i style="background:#4d9dff"></i>MA10</span>
+          <span><i style="background:#c77dff"></i>MA20</span>
+          <span><i style="background:#64d2ff"></i>MA60</span>
+          <span><i style="background:#ff453a"></i>阳</span>
+          <span><i style="background:#30d158"></i>阴</span>
+          <em>滑动看某天</em>
+        </div>
+        <div class="kl-meta" id="klMeta"></div>
+        <div class="kl-cv-wrap">
+          <canvas class="kl-cv" id="klK"></canvas>
+          <canvas class="kl-cv" id="klV"></canvas>
+        </div>
+      </div>
+      <div class="kl-grid" id="klGrid"></div>
+      <div id="klFund"></div>
+    </div>
+    <div class="kl-foot">
+      <button class="kl-btn" id="klCopy" type="button">复制代码</button>
+      <button class="kl-btn" id="klEm" type="button">东方财富</button>
+      <button class="kl-btn" id="klThs" type="button">同花顺</button>
+    </div>
+  </div>
+</div>
+
 <!-- 底部弹层 -->
 <div class="sheet-root" id="sheetRoot" aria-hidden="true">
   <div class="sheet-backdrop" data-close></div>
@@ -185,6 +241,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/js/api.js" defer></script>
+<script src="assets/js/ta.js" defer></script>
+<script src="assets/js/export.js" defer></script>
+<script src="assets/js/kline.js" defer></script>
 <script src="assets/js/engine.js" defer></script>
 <script src="assets/js/app.js" defer></script>
 </body>
